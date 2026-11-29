@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="수원삼성 승격확률">
+<meta name="apple-mobile-web-app-title" content="수원삼성 우승확률">
 <meta name="theme-color" content="#0b2d6b">
 <style>
   :root {
@@ -100,6 +100,20 @@
   @media (prefers-reduced-motion: reduce) {
     .refresh-btn.spinning .icon { animation: none; }
   }
+  .year-toggle {
+    display: inline-flex; gap: 2px; padding: 3px;
+    border-radius: 100px; background: rgba(255,255,255,0.12);
+    margin: 0 0 14px;
+  }
+  .year-btn {
+    border: none; background: transparent; color: var(--navy-ink); opacity: 0.72;
+    font-family: inherit; font-size: 12.5px; font-weight: 700;
+    padding: 6px 14px; border-radius: 100px; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    font-variant-numeric: tabular-nums;
+  }
+  .year-btn.active { background: var(--navy-ink); color: var(--navy); opacity: 1; }
+  .year-btn:focus-visible { outline: 2px solid var(--navy-ink); outline-offset: 2px; }
   header.top .eyebrow {
     font-size: 12px;
     font-weight: 700;
@@ -317,6 +331,10 @@
   footer { padding: 6px 16px 4px; text-align: center; }
   footer p { font-size: 11.5px; color: var(--ink-3); line-height: 1.6; margin: 0; }
 
+  /* 일정 미발표·불러오기 실패 안내: 표시 중에는 나머지 카드를 숨긴다 */
+  #notice { display: none; }
+  main.show-notice > #notice { display: block; }
+  main.show-notice > :not(#notice) { display: none; }
   .error-card { padding: 24px; text-align: center; }
   .error-card p.title { font-weight: 700; margin: 0 0 8px; }
   .error-card p.detail { font-size: 13px; color: var(--ink-3); margin: 0; }
@@ -360,8 +378,12 @@
 <div class="page">
   <header class="top">
     <button type="button" class="refresh-btn" id="refreshBtn" aria-label="새로고침" title="최신 데이터로 새로고침"><span class="icon">⟳</span></button>
-    <p class="eyebrow">2026 K리그2 · 하나은행 K리그2</p>
-    <h1>수원삼성 블루윙즈<br>다이렉트 승격 확률</h1>
+    <div class="year-toggle" role="tablist" aria-label="시즌 선택">
+      <button type="button" class="year-btn" data-year="2026" role="tab">2026</button>
+      <button type="button" class="year-btn" data-year="2027" role="tab">2027</button>
+    </div>
+    <p class="eyebrow" id="eyebrow">2026 K리그2 · 하나은행 K리그2</p>
+    <h1 id="headline">수원삼성 블루윙즈<br>다이렉트 승격 확률</h1>
     <div class="top-meta">
       <span class="pill" id="rankPill">불러오는 중…</span>
       <span class="pill" id="ptsPill">승점 -</span>
@@ -378,6 +400,12 @@
   </header>
 
   <main id="main">
+    <div class="card error-card" id="notice">
+      <p class="title" id="noticeTitle"></p>
+      <p class="detail" id="noticeDetail"></p>
+      <button type="button" id="noticeRetry">다시 시도</button>
+    </div>
+
     <div class="mode-toggle" role="tablist" aria-label="계산 방식 선택">
       <button type="button" class="mode-btn active" id="modeSimBtn" data-mode="sim" role="tab" aria-selected="true">시뮬레이션</button>
       <button type="button" class="mode-btn" id="modeSimpleBtn" data-mode="simple" role="tab" aria-selected="false">매직넘버</button>
@@ -420,7 +448,7 @@
 
     <section class="card fixtures">
       <div class="table-head-row">
-        <h2>승격 경쟁팀 다음 대진 (1~6위)</h2>
+        <h2 id="rivalTitle">승격 경쟁팀 다음 대진 (1~6위)</h2>
         <span id="rivalRoundNote">-</span>
       </div>
       <div class="fixture-scroll" id="rivalFixtureList"></div>
@@ -428,7 +456,7 @@
 
     <section class="card table-card">
       <div class="table-head-row">
-        <h2>K리그2 전체 순위</h2>
+        <h2 id="tableTitle">K리그2 전체 순위</h2>
         <span id="tableSubNote">현재 순위 · 직행 확률</span>
       </div>
       <div class="table-scroll">
@@ -445,11 +473,11 @@
 
     <details class="method card">
       <summary>확률은 어떻게 계산하나요?</summary>
-      <p><strong>① 시뮬레이션</strong> — K리그 공식 홈페이지(kleague.com)의 경기 일정 데이터로 17개 팀 전체의 잔여 경기 대진(상대·홈/원정·날짜)을 실제 그대로 가져와, 각 팀의 득점·실점 기반 공격력·수비력으로 개별 경기 스코어를 포아송 분포로 12,000회 시뮬레이션합니다. 대진표는 확정이고 경기 결과만 확률적으로 반복 계산하는 방식이라 가장 정교합니다.</p>
-      <p>시뮬레이션에서 모든 경우가 직행으로 나와도 <strong>수학적인 확정은 아닙니다.</strong> 아직 확정되지 않은 팀의 확률은 반올림 결과가 100%여도 <strong>99.9% 초과</strong>로 표시하고, 실제 직행 횟수와 매직넘버를 함께 보여줍니다.</p>
-      <p><strong>② 매직넘버</strong> — 확률이 아니라 <strong>수학적으로 확정되는 지점</strong>을 계산합니다. "다른 모든 팀이 잔여 경기를 전부 이긴다"는 최악의 가정을 깔아도, 그 상황에서 직행권(2위 이내)을 지키려면 지금부터 몇 승점이 더 필요한지를 구합니다. K리그는 승점이 같으면 다득점으로 순위를 가리므로, <strong>동률은 확정으로 보지 않고 경계 팀보다 승점 1점을 더 얻어야</strong> 확정으로 표시합니다. 이때 <strong>자신과의 남은 맞대결은 반영</strong>합니다 — 예를 들어 수원과 수원FC가 남은 경기에서 서로 맞붙는다면 "둘 다 그 경기를 이긴다"고 가정하지 않고, 수원이 이긴다고 보고 그만큼 상대의 최대치를 깎습니다.</p>
+      <p><strong>① 시뮬레이션</strong> — K리그 공식 홈페이지(kleague.com)의 경기 일정 데이터로 리그 전체 팀의 잔여 경기 대진(상대·홈/원정·날짜)을 실제 그대로 가져와, 각 팀의 득점·실점 기반 공격력·수비력으로 개별 경기 스코어를 포아송 분포로 12,000회 시뮬레이션합니다. 대진표는 확정이고 경기 결과만 확률적으로 반복 계산하는 방식이라 가장 정교합니다.</p>
+      <p>시뮬레이션에서 모든 경우가 <span class="goal-word">직행</span>으로 나와도 <strong>수학적인 확정은 아닙니다.</strong> 아직 확정되지 않은 팀의 확률은 반올림 결과가 100%여도 <strong>99.9% 초과</strong>로 표시하고, 실제 <span class="goal-word">직행</span> 횟수와 매직넘버를 함께 보여줍니다.</p>
+      <p><strong>② 매직넘버</strong> — 확률이 아니라 <strong>수학적으로 확정되는 지점</strong>을 계산합니다. "다른 모든 팀이 잔여 경기를 전부 이긴다"는 최악의 가정을 깔아도, 그 상황에서 <span id="goalRankText">직행권(2위 이내)</span>을 지키려면 지금부터 몇 승점이 더 필요한지를 구합니다. K리그는 승점이 같으면 다득점으로 순위를 가리므로, <strong>동률은 확정으로 보지 않고 경계 팀보다 승점 1점을 더 얻어야</strong> 확정으로 표시합니다. 이때 <strong>자신과의 남은 맞대결은 반영</strong>합니다 — 예를 들어 수원과 수원FC가 남은 경기에서 서로 맞붙는다면 "둘 다 그 경기를 이긴다"고 가정하지 않고, 수원이 이긴다고 보고 그만큼 상대의 최대치를 깎습니다.</p>
       <p>다만 <strong>라이벌팀들끼리의 맞대결</strong>(예: 수원FC와 서울이랜드의 남은 경기)까지 전부 정확히 반영하는 건 계산 복잡도가 기하급수로 커지는 문제라(3점 승점제에서는 이 문제 자체가 NP-hard로 알려져 있어요) 여전히 각자 독립적으로 전승한다고 가정합니다. 그래서 이 숫자는 <strong>"이보다 적은 승점으로도 안전할 수 있는" 안전한 상한선</strong>이에요 — 실전 감각에 가까운 확률이 궁금하면 시뮬레이션 탭을 보세요.</p>
-      <p>두 방식 모두 실제 경기력·부상·감독 교체 등은 반영하지 못하므로 <strong>추세를 보여주는 추정치</strong>이며 K리그 공식 수치가 아닙니다. 2026시즌은 K리그1 확대에 따른 한시적 규정으로 <strong>1·2위가 다이렉트 승격</strong>, 3~6위가 승격 플레이오프를 치릅니다.</p>
+      <p>두 방식 모두 실제 경기력·부상·감독 교체 등은 반영하지 못하므로 <strong>추세를 보여주는 추정치</strong>이며 K리그 공식 수치가 아닙니다. <span id="seasonRule">2026시즌은 K리그1 확대에 따른 한시적 규정으로 <strong>1·2위가 다이렉트 승격</strong>, 3~6위가 승격 플레이오프를 치릅니다.</span></p>
       <p>경기가 진행 중일 때는 K리그 공식 홈페이지처럼 <strong>현재(잠정) 스코어를 순위표에 바로 반영</strong>합니다(상단에 "진행중" 표시). 경기 중에는 약 1분 단위로 갱신되므로 문자중계처럼 실시간은 아니며, 새로고침 시점 기준 최신 스코어예요.</p>
     </details>
 
@@ -464,6 +492,56 @@
 (function () {
   var TARGET = "수원";
   var currentMode = "sim";
+
+  // 시즌별 목표: 2026은 1·2위 다이렉트 승격, 2027은 1위(우승).
+  // goalSlots는 확률·매직넘버를 계산할 목표 순위(이 순위 이내로 시즌을 마칠 확률).
+  var SEASONS = {
+    2026: {
+      goalSlots: 2,
+      poZone: true,
+      docTitle: "수원삼성 승격 확률",
+      eyebrow: "2026 K리그2 · 하나은행 K리그2",
+      headline: "수원삼성 블루윙즈<br>다이렉트 승격 확률",
+      goalWord: "직행",
+      ringLabel: "직행 승격 확률",
+      heroTitle: "시즌 종료 시 1~2위(다이렉트 승격) 확률",
+      goalRankText: "직행권(2위 이내)",
+      magicHeroTitle: "다른 팀이 잔여 경기를 전부 이겨도 직행이 확정되는 매직넘버",
+      magicRows: [["직행권(2위) 확정까지", 2], ["플레이오프권(6위) 확정까지", 6]],
+      rivalTitle: "승격 경쟁팀 다음 대진 (1~6위)",
+      leagueName: "K리그2",
+      seasonRule: "2026시즌은 K리그1 확대에 따른 한시적 규정으로 <strong>1·2위가 다이렉트 승격</strong>, 3~6위가 승격 플레이오프를 치릅니다.",
+      totalRounds: 34,
+      split: null
+    },
+    2027: {
+      goalSlots: 1,
+      poZone: false,
+      docTitle: "수원삼성 우승 확률",
+      eyebrow: "2027 K리그1 · 하나은행 K리그1",
+      headline: "수원삼성 블루윙즈<br>우승 확률",
+      goalWord: "우승",
+      ringLabel: "우승 확률",
+      heroTitle: "시즌 종료 시 1위(우승) 확률",
+      goalRankText: "1위",
+      magicHeroTitle: "다른 팀이 잔여 경기를 전부 이겨도 우승이 확정되는 매직넘버",
+      magicRows: [["1위(우승) 확정까지", 1]],
+      rivalTitle: "우승 경쟁팀 다음 대진 (1~6위)",
+      leagueName: "K리그1",
+      seasonRule: "2027시즌은 K리그1 <strong>1위(우승) 확률</strong>을 계산합니다. K리그1은 33라운드 후 상위 6팀(파이널A)·하위 6팀(파이널B)으로 나뉘어 같은 그룹끼리 5경기를 더 치르며, 하위 그룹은 승점과 관계없이 7위 아래로 고정됩니다. 파이널 라운드 대진이 발표되기 전에는 시뮬레이션마다 33라운드 시점 상위 6팀을 뽑아 서로 한 번씩(중립 경기로) 붙여 계산합니다. 2027시즌 일정이 K리그 공식 홈페이지에 발표되면 자동으로 반영됩니다.",
+      totalRounds: 38,
+      // 스플릿: afterRound 라운드 후 상위 size팀끼리 단일 리그(size-1경기)를 더 치른다
+      split: { afterRound: 33, size: 6 }
+    }
+  };
+  var DEFAULT_YEAR = 2026;
+  var currentYear = (function () {
+    var y = Number(new URLSearchParams(location.search).get("year"));
+    return SEASONS[y] ? y : DEFAULT_YEAR;
+  })();
+  var loadSeq = 0;
+  var mainEl = document.getElementById("main");
+  var yearBtns = Array.prototype.slice.call(document.querySelectorAll(".year-btn"));
   var refreshBtn = document.getElementById("refreshBtn");
   var modeSimBtn = document.getElementById("modeSimBtn");
   var modeSimpleBtn = document.getElementById("modeSimpleBtn");
@@ -476,52 +554,108 @@
     modeSimpleBtn.setAttribute("aria-selected", mode === "simple" ? "true" : "false");
   }
 
+  function showNotice(title, detail, retry) {
+    document.getElementById("noticeTitle").textContent = title;
+    document.getElementById("noticeDetail").textContent = detail;
+    document.getElementById("noticeRetry").style.display = retry ? "" : "none";
+    mainEl.classList.add("show-notice");
+  }
+
+  // 데이터와 무관한 시즌별 문구(헤더 타이틀, 설명 등)는 연도를 바꾸는 즉시 반영한다.
+  function applySeasonText(year) {
+    var cfg = SEASONS[year];
+    document.title = cfg.docTitle;
+    document.getElementById("eyebrow").textContent = cfg.eyebrow;
+    document.getElementById("headline").innerHTML = cfg.headline;
+    document.getElementById("rivalTitle").textContent = cfg.rivalTitle;
+    document.getElementById("tableTitle").textContent = cfg.leagueName + " 전체 순위";
+    document.getElementById("seasonRule").innerHTML = cfg.seasonRule;
+    document.getElementById("goalRankText").textContent = cfg.goalRankText;
+    document.querySelectorAll(".goal-word").forEach(function (el) { el.textContent = cfg.goalWord; });
+    yearBtns.forEach(function (b) {
+      var on = Number(b.dataset.year) === year;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+
+  function resetHeaderPills() {
+    document.getElementById("rankPill").textContent = "불러오는 중…";
+    document.getElementById("ptsPill").textContent = "승점 -";
+    document.getElementById("asOfPill").textContent = "기준일 -";
+    document.getElementById("progressText").textContent = "-";
+    document.getElementById("progressFill").style.width = "0%";
+    document.getElementById("liveBanner").innerHTML = "";
+  }
+
   async function loadAndRender(isRefresh) {
-    if (isRefresh) {
-      refreshBtn.disabled = true;
-      refreshBtn.classList.add("spinning");
+    var seq = ++loadSeq;
+    var year = currentYear;
+    var cfg = SEASONS[year];
+    refreshBtn.disabled = true;
+    if (isRefresh) refreshBtn.classList.add("spinning");
+    function done() {
+      if (seq !== loadSeq) return;
+      refreshBtn.disabled = false;
+      refreshBtn.classList.remove("spinning");
     }
 
-    var teams, ALL_FIXTURES, asOfRound, fetchedAt, live;
+    var teams, ALL_FIXTURES, asOfRound, totalRounds, scheduleRounds, fetchedAt, live;
     try {
-      var res = await fetch("/api/data");
+      var res = await fetch("/api/data?year=" + year);
       if (!res.ok) throw new Error("서버 응답 오류 (HTTP " + res.status + ")");
       var data = await res.json();
       if (data.error) throw new Error(data.error);
       teams = data.teams;
       ALL_FIXTURES = data.fixtures;
       asOfRound = data.asOfRound;
+      scheduleRounds = data.totalRounds; // 지금까지 발표된 일정의 마지막 라운드
+      totalRounds = cfg.totalRounds || scheduleRounds;
       fetchedAt = data.fetchedAt;
       live = data.live || [];
     } catch (err) {
-      if (isRefresh) {
+      if (seq !== loadSeq) return; // 그 사이 다른 연도를 골랐으면 이 응답은 버린다
+      done();
+      if (isRefresh && !mainEl.classList.contains("show-notice")) {
         document.getElementById("simNote").textContent =
           "새로고침 실패: " + ((err && err.message) || "네트워크 오류") + " · 이전 데이터를 계속 표시합니다";
-        refreshBtn.disabled = false;
-        refreshBtn.classList.remove("spinning");
         return;
       }
-      document.getElementById("main").innerHTML =
-        '<div class="card error-card">' +
-        '<p class="title">데이터를 불러오지 못했어요</p>' +
-        '<p class="detail">' + ((err && err.message) || "네트워크 오류") + '</p>' +
-        '<button onclick="location.reload()">다시 시도</button>' +
-        '</div>';
+      showNotice("데이터를 불러오지 못했어요", (err && err.message) || "네트워크 오류", true);
       return;
     }
+    if (seq !== loadSeq) return;
+    done();
+
+    // 아직 일정이 발표되지 않은 시즌(K리그 API가 빈 일정을 돌려줌)
+    if (!teams.length) {
+      document.getElementById("rankPill").textContent = "일정 미발표";
+      showNotice(
+        year + "시즌 일정이 아직 발표되지 않았어요",
+        "K리그 공식 홈페이지에 " + year + "시즌 " + cfg.leagueName + " 일정이 올라오면 자동으로 불러와 " + cfg.goalWord + " 확률을 계산합니다.",
+        false
+      );
+      return;
+    }
+    if (!teams.some(function (t) { return t.name === TARGET; })) {
+      showNotice(year + "시즌 " + cfg.leagueName + " 일정에 수원삼성이 없어요", "K리그 공식 일정 기준으로 수원삼성이 " + year + "시즌 " + cfg.leagueName + "에 포함되어 있지 않습니다.", false);
+      return;
+    }
+    mainEl.classList.remove("show-notice");
 
   var HOME_BOOST = 1.12, AWAY_PENALTY = 0.90;
 
   var N = teams.length;
   var totalGF = 0, totalGP = 0;
   teams.forEach(function (t) { totalGF += t.gf; totalGP += t.gp; });
-  var leagueAvg = totalGF / totalGP;
+  // 개막 전(전 팀 0경기)에는 리그 평균을 계산할 수 없어 K리그 통상 수준(팀당 경기당 약 1.3골)을 쓴다.
+  var leagueAvg = totalGP > 0 ? totalGF / totalGP : 1.3;
   var K = 8;
 
   teams.forEach(function (t) {
     var w = t.gp / (t.gp + K);
-    var rawAtk = (t.gf / t.gp) / leagueAvg;
-    var rawDef = (t.ga / t.gp) / leagueAvg;
+    var rawAtk = t.gp ? (t.gf / t.gp) / leagueAvg : 1;
+    var rawDef = t.gp ? (t.ga / t.gp) / leagueAvg : 1;
     t.atk = 1 + w * (rawAtk - 1);
     t.def = 1 + w * (rawDef - 1);
     t.gd = t.gf - t.ga;
@@ -560,39 +694,72 @@
 
   var order = teams.map(function (_, i) { return i; });
 
-  for (var trial = 0; trial < TRIALS; trial++) {
-    var ptsAdd = new Array(N).fill(0);
-    var gdAdd = new Array(N).fill(0);
-    var gfAdd = new Array(N).fill(0);
+  // 스플릿 리그(K리그1)인데 아직 파이널 라운드 대진이 발표되지 않았으면(일정이
+  // 스플릿 라운드에서 끝남), 시뮬레이션마다 그 시점 상위 그룹을 뽑아 가상 대진을 만든다.
+  // 대진이 발표된 뒤에는 실제 대진이 fixtures에 들어 있으므로 따로 만들지 않는다.
+  var split = cfg.split;
+  var splitPending = !!split && scheduleRounds <= split.afterRound;
+  var NEUTRAL = (HOME_BOOST + AWAY_PENALTY) / 2; // 홈/원정 미정인 가상 경기
+  var topGroup = new Array(N).fill(false);
 
-    // K리그2 전체 잔여 경기를 실제 확정 대진표(홈/원정 포함) 그대로 시뮬레이션
-    for (var fi = 0; fi < fixtures.length; fi++) {
-      var homeIdx = fixtures[fi][2], awayIdx = fixtures[fi][3];
-      var lamH = teams[homeIdx].atk * teams[awayIdx].def * leagueAvg * HOME_BOOST;
-      var lamA = teams[awayIdx].atk * teams[homeIdx].def * leagueAvg * AWAY_PENALTY;
-      var gh = poisson(lamH), ga = poisson(lamA);
-      gdAdd[homeIdx] += (gh - ga);
-      gdAdd[awayIdx] += (ga - gh);
-      gfAdd[homeIdx] += gh;
-      gfAdd[awayIdx] += ga;
-      if (gh > ga) ptsAdd[homeIdx] += 3;
-      else if (gh < ga) ptsAdd[awayIdx] += 3;
-      else { ptsAdd[homeIdx] += 1; ptsAdd[awayIdx] += 1; }
-    }
+  function playMatch(homeIdx, awayIdx, homeMul, awayMul) {
+    var lamH = teams[homeIdx].atk * teams[awayIdx].def * leagueAvg * homeMul;
+    var lamA = teams[awayIdx].atk * teams[homeIdx].def * leagueAvg * awayMul;
+    var gh = poisson(lamH), ga = poisson(lamA);
+    gdAdd[homeIdx] += (gh - ga);
+    gdAdd[awayIdx] += (ga - gh);
+    gfAdd[homeIdx] += gh;
+    gfAdd[awayIdx] += ga;
+    if (gh > ga) ptsAdd[homeIdx] += 3;
+    else if (gh < ga) ptsAdd[awayIdx] += 3;
+    else { ptsAdd[homeIdx] += 1; ptsAdd[awayIdx] += 1; }
+  }
 
-    var finalPts = new Array(N), finalGd = new Array(N), finalGf = new Array(N);
+  var ptsAdd, gdAdd, gfAdd;
+  var finalPts = new Array(N), finalGd = new Array(N), finalGf = new Array(N);
+  function tally() {
     for (var i4 = 0; i4 < N; i4++) {
       finalPts[i4] = basePts[i4] + ptsAdd[i4];
       finalGd[i4] = baseGd[i4] + gdAdd[i4];
       finalGf[i4] = baseGf[i4] + gfAdd[i4];
     }
-
-    // K리그는 승점 동률 시 골득실보다 다득점을 먼저 본다 (승점 → 다득점 → 골득실 순).
+  }
+  // K리그는 승점 동률 시 골득실보다 다득점을 먼저 본다 (승점 → 다득점 → 골득실 순).
+  // 스플릿 후에는 상위 그룹이 승점과 관계없이 항상 하위 그룹보다 위다.
+  function rankOrder(useGroup) {
     order.sort(function (x, y) {
+      if (useGroup && topGroup[x] !== topGroup[y]) return topGroup[x] ? -1 : 1;
       if (finalPts[y] !== finalPts[x]) return finalPts[y] - finalPts[x];
       if (finalGf[y] !== finalGf[x]) return finalGf[y] - finalGf[x];
       return finalGd[y] - finalGd[x];
     });
+  }
+  for (var trial = 0; trial < TRIALS; trial++) {
+    ptsAdd = new Array(N).fill(0);
+    gdAdd = new Array(N).fill(0);
+    gfAdd = new Array(N).fill(0);
+
+    // 리그 전체 잔여 경기를 실제 확정 대진표(홈/원정 포함) 그대로 시뮬레이션
+    for (var fi = 0; fi < fixtures.length; fi++) {
+      playMatch(fixtures[fi][2], fixtures[fi][3], HOME_BOOST, AWAY_PENALTY);
+    }
+
+    tally();
+    rankOrder(false);
+
+    if (splitPending) {
+      topGroup.fill(false);
+      var group = order.slice(0, split.size);
+      group.forEach(function (idx) { topGroup[idx] = true; });
+      // 상위 그룹끼리 한 번씩 (하위 그룹 경기는 7위 이하 순위만 바꾸므로 생략)
+      for (var ga1 = 0; ga1 < group.length; ga1++) {
+        for (var gb1 = ga1 + 1; gb1 < group.length; gb1++) {
+          playMatch(group[ga1], group[gb1], NEUTRAL, NEUTRAL);
+        }
+      }
+      tally();
+      rankOrder(true);
+    }
 
     for (var r = 0; r < N; r++) {
       var teamIdx = order[r];
@@ -619,7 +786,9 @@
     t.pTop2 = rankTop2[i] / TRIALS;
     t.pPo = rankPo[i] / TRIALS;
     t.pRest = rankRest[i] / TRIALS;
+    t.pGoal = cfg.goalSlots === 1 ? t.p1 : t.pTop2;
   });
+  var goalCount = cfg.goalSlots === 1 ? rank1 : rankTop2;
 
   var me = teams.filter(function (t) { return t.name === TARGET; })[0];
   // K리그는 승점 동률 시 골득실보다 다득점을 먼저 본다 (승점 → 다득점 → 골득실 순).
@@ -636,6 +805,9 @@
   // 순위가 바뀔 수 있으므로 승점만으로 보장하려면 경계 팀보다 1점 앞서야 한다.
   var remainCount = new Array(N).fill(0);
   fixtures.forEach(function (f) { remainCount[f[2]]++; remainCount[f[3]]++; });
+  // 파이널 라운드 대진 발표 전에는 상대를 모르는 그 경기들도 잔여 경기로 친다
+  // (어느 그룹이든 size-1경기를 더 치른다).
+  if (splitPending) remainCount = remainCount.map(function (c) { return c + split.size - 1; });
   teams.forEach(function (t, i) {
     t.remainCount = remainCount[i];
     t.maxAdd = 3 * t.remainCount; // 잔여 경기 전승 시 추가로 딸 수 있는 최대 승점
@@ -670,13 +842,11 @@
   }
 
   teams.forEach(function (t) {
-    var top2 = magicNumber(t, 2);
-    var top6 = magicNumber(t, 6);
-    t.magicTop2 = top2.need;
-    t.top2Achievable = top2.achievable;
-    t.minWinsTop2 = top2.minWins;
-    t.magicTop6 = top6.need;
-    t.top6Achievable = top6.achievable;
+    var goal = magicNumber(t, cfg.goalSlots);
+    t.magicGoal = goal.need;
+    t.goalAchievable = goal.achievable;
+    t.minWinsGoal = goal.minWins;
+    t.magicRows = cfg.magicRows.map(function (row) { return magicNumber(t, row[1]); });
   });
 
   function pct(x) { return Math.round(x * 1000) / 10; }
@@ -698,8 +868,8 @@
   document.getElementById("asOfPill").textContent = asOfLabel;
   document.getElementById("footerNote").textContent = "데이터 기준: " + asOfLabel + " · 확인 " + fetchedLabel + " (KST)";
 
-  var TOTAL_ROUNDS = 34; // 2026시즌 K리그2 정규 라운드 수
-  var progressPct = Math.round((asOfRound / TOTAL_ROUNDS) * 100);
+  var TOTAL_ROUNDS = totalRounds; // 정규 라운드 수 (일정의 최대 라운드)
+  var progressPct = TOTAL_ROUNDS ? Math.round((asOfRound / TOTAL_ROUNDS) * 100) : 0;
   document.getElementById("progressText").textContent = asOfRound + "/" + TOTAL_ROUNDS + "라운드 · " + progressPct + "%";
   requestAnimationFrame(function () {
     document.getElementById("progressFill").style.width = progressPct + "%";
@@ -727,7 +897,7 @@
   function makeFixtureCard(f, teamIdx) {
     var round = f[0], mmdd = f[1], home = f[2] === teamIdx, time = f[4];
     var oppName = teams[home ? f[3] : f[2]].short;
-    var dt = new Date("2026-" + mmdd);
+    var dt = new Date(year + "-" + mmdd);
     var dateLabel = mmdd.replace("-", "/").replace(/^0/, "") + "(" + WEEKDAY[dt.getDay()] + ")";
     var card = document.createElement("div");
     card.className = "fixture-card";
@@ -755,7 +925,7 @@
     var homeIsRival = rankByTeamIdx[homeIdx] != null;
     var awayIsRival = rankByTeamIdx[awayIdx] != null;
     var isClash = homeIsRival && awayIsRival;
-    var dt = new Date("2026-" + mmdd);
+    var dt = new Date(year + "-" + mmdd);
     var dateLabel = mmdd.replace("-", "/").replace(/^0/, "") + "(" + WEEKDAY[dt.getDay()] + ")";
     var card = document.createElement("div");
     card.className = "fixture-card rival-fixture-card" + (isClash ? " rival-clash" : "");
@@ -823,32 +993,34 @@
 
   function renderHero(mode) {
     if (mode === "sim") {
-      var offset = circumference * (1 - me.pTop2);
+      var offset = circumference * (1 - me.pGoal);
       ring.style.stroke = "var(--good)";
       requestAnimationFrame(function () {
         setTimeout(function () { ring.style.strokeDashoffset = offset.toFixed(1); }, 60);
       });
-      var top2Pct = fmtSimPct(me.pTop2, me.magicTop2 <= 0 || fixtures.length === 0);
-      document.getElementById("ringPct").innerHTML = top2Pct.replace(">", "&gt;") + "<sup>%</sup>";
-      document.getElementById("ringLabel").textContent = "직행 승격 확률";
-      document.getElementById("heroTitle").textContent = "시즌 종료 시 1~2위(다이렉트 승격) 확률";
-      document.getElementById("simNote").textContent = "K리그 공식 잔여 대진 " + fixtures.length + "경기 전부 반영 · 시뮬레이션 " + TRIALS.toLocaleString("ko-KR") + "회";
-      if (me.magicTop2 > 0 && pct(me.pTop2) === 100) {
-        document.getElementById("simNote").textContent += " · " + rankTop2[suwonIdx].toLocaleString("ko-KR") + "회 직행, 아직 확정 아님 (매직넘버 " + me.magicTop2 + "점)";
+      var goalPct = fmtSimPct(me.pGoal, me.magicGoal <= 0 || fixtures.length === 0);
+      document.getElementById("ringPct").innerHTML = goalPct.replace(">", "&gt;") + "<sup>%</sup>";
+      document.getElementById("ringLabel").textContent = cfg.ringLabel;
+      document.getElementById("heroTitle").textContent = cfg.heroTitle;
+      document.getElementById("simNote").textContent = "K리그 공식 잔여 대진 " + fixtures.length + "경기 전부 반영" +
+        (splitPending ? " + 파이널 라운드 " + (split.size - 1) + "경기(대진 발표 전, 가상 대진)" : "") +
+        " · 시뮬레이션 " + TRIALS.toLocaleString("ko-KR") + "회";
+      if (me.magicGoal > 0 && pct(me.pGoal) === 100) {
+        document.getElementById("simNote").textContent += " · " + goalCount[suwonIdx].toLocaleString("ko-KR") + "회 " + cfg.goalWord + ", 아직 확정 아님 (매직넘버 " + me.magicGoal + "점)";
       }
     } else {
-      var frac = me.maxAdd > 0 ? Math.max(0, Math.min(1, 1 - me.magicTop2 / me.maxAdd)) : 1;
+      var frac = me.maxAdd > 0 ? Math.max(0, Math.min(1, 1 - me.magicGoal / me.maxAdd)) : 1;
       var offset2 = circumference * (1 - frac);
-      var color = (me.magicTop2 <= 0 || me.top2Achievable) ? "var(--good)" : "var(--ink-3)";
+      var color = (me.magicGoal <= 0 || me.goalAchievable) ? "var(--good)" : "var(--ink-3)";
       ring.style.stroke = color;
       requestAnimationFrame(function () {
         setTimeout(function () { ring.style.strokeDashoffset = offset2.toFixed(1); }, 60);
       });
-      document.getElementById("ringPct").innerHTML = (me.magicTop2 <= 0 ? "0" : me.magicTop2) + '<span style="font-size:16px;font-weight:700;margin-left:2px;">점</span>';
-      document.getElementById("ringLabel").textContent = me.magicTop2 <= 0 ? "직행 확정!" : "직행 확정까지 필요 승점";
-      document.getElementById("heroTitle").textContent = "다른 팀이 잔여 경기를 전부 이겨도 직행이 확정되는 매직넘버";
-      document.getElementById("simNote").textContent = me.top2Achievable
-        ? ("잔여 " + me.remainCount + "경기 중 승리로만 채우면 최소 " + me.minWinsTop2 + "승 필요 (전승 시 최종 " + me.maxFinal + "점) · 승점 동률은 확정에서 제외")
+      document.getElementById("ringPct").innerHTML = (me.magicGoal <= 0 ? "0" : me.magicGoal) + '<span style="font-size:16px;font-weight:700;margin-left:2px;">점</span>';
+      document.getElementById("ringLabel").textContent = me.magicGoal <= 0 ? cfg.goalWord + " 확정!" : cfg.goalWord + " 확정까지 필요 승점";
+      document.getElementById("heroTitle").textContent = cfg.magicHeroTitle;
+      document.getElementById("simNote").textContent = me.goalAchievable
+        ? ("잔여 " + me.remainCount + "경기 중 승리로만 채우면 최소 " + me.minWinsGoal + "승 필요 (전승 시 최종 " + me.maxFinal + "점) · 승점 동률은 확정에서 제외")
         : ("잔여 " + me.remainCount + "경기를 전부 이겨도(최대 " + me.maxFinal + "점) 이 방식으로는 아직 수학적 확정 불가 · 현실적인 확률은 시뮬레이션 탭 참고");
     }
   }
@@ -859,12 +1031,17 @@
       document.getElementById("p1Label").textContent = "1위 확률";
       document.getElementById("p2").textContent = fmtSimPct(me.p2, fixtures.length === 0) + "%";
       document.getElementById("p2Label").textContent = "2위 확률";
-      document.getElementById("pPo").textContent = fmtSimPct(me.pPo, fixtures.length === 0) + "%";
-      document.getElementById("pPoLabel").textContent = "승격PO행 (3~6위)";
+      if (cfg.poZone) {
+        document.getElementById("pPo").textContent = fmtSimPct(me.pPo, fixtures.length === 0) + "%";
+        document.getElementById("pPoLabel").textContent = "승격PO행 (3~6위)";
+      } else {
+        document.getElementById("pPo").textContent = fmtSimPct(Math.max(0, 1 - me.p1 - me.p2), fixtures.length === 0) + "%";
+        document.getElementById("pPoLabel").textContent = "3위 이하";
+      }
     } else {
-      document.getElementById("p1").textContent = (me.magicTop2 <= 0 ? "0" : me.magicTop2) + "점";
-      document.getElementById("p1Label").textContent = "직행 확정까지 필요 승점";
-      document.getElementById("p2").textContent = me.minWinsTop2 + "승";
+      document.getElementById("p1").textContent = (me.magicGoal <= 0 ? "0" : me.magicGoal) + "점";
+      document.getElementById("p1Label").textContent = cfg.goalWord + " 확정까지 필요 승점";
+      document.getElementById("p2").textContent = me.minWinsGoal + "승";
       document.getElementById("p2Label").textContent = "승리로만 채울 때 필요 승수";
       document.getElementById("pPo").textContent = me.maxFinal + "점";
       document.getElementById("pPoLabel").textContent = "잔여 전승 시 최종 승점";
@@ -904,7 +1081,15 @@
 
     if (mode === "sim") {
       document.getElementById("distTitle").textContent = "최종 순위 확률 분포";
-      var segs = [
+      var segs = cfg.goalSlots === 1 ? [
+        { label: "1위", v: me.p1, color: "var(--good)", opacity: 1 },
+        { label: "2위", v: me.p2, color: "var(--warn)", opacity: 1 },
+        { label: "3위", v: me.p3, color: "var(--warn)", opacity: 0.8 },
+        { label: "4위", v: me.p4, color: "var(--warn)", opacity: 0.64 },
+        { label: "5위", v: me.p5, color: "var(--warn)", opacity: 0.5 },
+        { label: "6위", v: me.p6, color: "var(--warn)", opacity: 0.38 },
+        { label: "7위 이하", v: me.pRest, color: "var(--ink-3)", opacity: 1 }
+      ] : [
         { label: "1위", v: me.p1, color: "var(--good)", opacity: 1 },
         { label: "2위", v: me.p2, color: "var(--good)", opacity: 0.72 },
         { label: "3위", v: me.p3, color: "var(--warn)", opacity: 1 },
@@ -936,8 +1121,9 @@
     } else {
       document.getElementById("distTitle").textContent = "확정까지 남은 거리 (매직넘버)";
       distBar.style.cssText = "display:flex;flex-direction:column;gap:16px;height:auto;background:transparent;";
-      distBar.appendChild(buildMagicRow("직행권(2위) 확정까지", me.magicTop2, me.maxAdd, me.top2Achievable));
-      distBar.appendChild(buildMagicRow("플레이오프권(6위) 확정까지", me.magicTop6, me.maxAdd, me.top6Achievable));
+      cfg.magicRows.forEach(function (row, i) {
+        distBar.appendChild(buildMagicRow(row[0], me.magicRows[i].need, me.maxAdd, me.magicRows[i].achievable));
+      });
       distLegend.style.display = "none";
     }
   }
@@ -953,23 +1139,23 @@
   }
 
   function renderTable(mode) {
-    document.getElementById("colProb").textContent = mode === "sim" ? "직행%" : "매직넘버";
-    document.getElementById("tableSubNote").textContent = mode === "sim" ? "현재 순위 · 직행 확률" : "현재 순위 · 직행 확정까지 필요 승점";
+    document.getElementById("colProb").textContent = mode === "sim" ? cfg.goalWord + "%" : "매직넘버";
+    document.getElementById("tableSubNote").textContent = mode === "sim" ? "현재 순위 · " + cfg.goalWord + " 확률" : "현재 순위 · " + cfg.goalWord + " 확정까지 필요 승점";
     tbody.innerHTML = "";
     currentOrder.forEach(function (t, i) {
       var rank = i + 1;
       var tr = document.createElement("tr");
-      var zoneClass = rank <= 2 ? "zone-direct" : (rank <= 6 ? "zone-po" : "");
+      var zoneClass = rank <= cfg.goalSlots ? "zone-direct" : (cfg.poZone && rank <= 6 ? "zone-po" : "");
       if (zoneClass) tr.className = zoneClass;
       if (t.name === TARGET) tr.className = (tr.className + " me").trim();
 
       var chip = "";
-      if (rank <= 2) chip = '<span class="chip direct">직행</span>';
-      else if (rank <= 6) chip = '<span class="chip po">PO권</span>';
+      if (rank <= cfg.goalSlots) chip = '<span class="chip direct">' + (cfg.goalSlots === 1 ? "1위" : "직행") + "</span>";
+      else if (cfg.poZone && rank <= 6) chip = '<span class="chip po">PO권</span>';
 
       var probCell = mode === "sim"
-        ? fmtSimPct(t.pTop2, t.magicTop2 <= 0 || fixtures.length === 0) + "%"
-        : (t.magicTop2 <= 0 ? "확정!" : (t.top2Achievable ? t.magicTop2 + "점" : "—"));
+        ? fmtSimPct(t.pGoal, t.magicGoal <= 0 || fixtures.length === 0) + "%"
+        : (t.magicGoal <= 0 ? "확정!" : (t.goalAchievable ? t.magicGoal + "점" : "—"));
 
       tr.className = (tr.className + " team-row").trim();
       tr.innerHTML =
@@ -1028,14 +1214,24 @@
 
   modeSimBtn.onclick = function () { setMode("sim"); renderAll(currentMode); };
   modeSimpleBtn.onclick = function () { setMode("simple"); renderAll(currentMode); };
-
-    if (isRefresh) {
-      refreshBtn.disabled = false;
-      refreshBtn.classList.remove("spinning");
-    }
   }
 
   refreshBtn.onclick = function () { loadAndRender(true); };
+
+  yearBtns.forEach(function (b) {
+    b.onclick = function () {
+      var y = Number(b.dataset.year);
+      if (y === currentYear) return;
+      currentYear = y;
+      var url = new URL(location.href);
+      if (y === DEFAULT_YEAR) url.searchParams.delete("year"); else url.searchParams.set("year", y);
+      history.replaceState(null, "", url);
+      applySeasonText(y);
+      resetHeaderPills();
+      loadAndRender(false);
+    };
+  });
+  document.getElementById("noticeRetry").onclick = function () { loadAndRender(false); };
 
   // 상단에서 아래로 끝까지 잡아당기면(pull-to-refresh) 새로고침
   (function setupPullToRefresh() {
@@ -1118,6 +1314,7 @@
     });
   })();
 
+  applySeasonText(currentYear);
   loadAndRender(false);
 })();
 </script>

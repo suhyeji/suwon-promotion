@@ -1,30 +1,44 @@
-// Vercel serverless function: fetches the live 2026 K리그2 schedule from the
-// official K리그 site and returns aggregated standings + the remaining fixture
+// Vercel serverless function: fetches the live K리그 schedule (?year=2026|2027) from the
+// official K리그 site — 2026은 K리그2, 2027은 K리그1 (수원삼성 승격) and returns aggregated standings + the remaining fixture
 // list. All the simulation/magic-number math still runs client-side in
 // index.html — this endpoint's only job is "what actually happened / is left".
 
 // 팀 이름은 K리그 공식 API(kleague.com)가 스케줄에 표기하는 이름을 그대로 쓴다 —
-// 임의로 풀네임으로 바꿔 부르지 않는다. 이 집합은 유효한 팀만 걸러내는
+// 임의로 풀네임으로 바꿔 부르지 않는다. validTeams는 유효한 팀만 걸러내는
 // 화이트리스트 역할만 한다.
-const VALID_TEAMS = new Set([
-  "경남", "김포", "김해", "대구", "부산", "서울E", "성남", "수원", "수원FC",
-  "안산", "용인", "전남", "천안", "충남아산", "충북청주", "파주", "화성"
-]);
+// 시즌 전체를 매번 훑어서 지금까지 치른 경기와 남은 경기를 다시 계산한다.
+// K리그2는 2월 개막·11월 종료, K리그1은 파이널 라운드가 12월까지 이어진다.
+const SEASONS = {
+  "2026": {
+    leagueId: "2",
+    months: ["02", "03", "04", "05", "06", "07", "08", "09", "10", "11"],
+    validTeams: new Set([
+      "경남", "김포", "김해", "대구", "부산", "서울E", "성남", "수원", "수원FC",
+      "안산", "용인", "전남", "천안", "충남아산", "충북청주", "파주", "화성"
+    ])
+  },
+  // 2027 K리그1 참가팀 중 확정: 수원, 서울, 울산, 대전, 인천, 강원, 전북, 제주,
+  // 안양, 포항, 부천. 나머지 한 팀은 2026 승강 플레이오프 결과로 정해지므로,
+  // 그 팀의 경기가 빠지지 않도록 아직은 화이트리스트 없이(null) 스케줄에 나오는
+  // 팀을 그대로 쓴다. 12팀이 확정되면 여기에 채워 넣는다.
+  "2027": {
+    leagueId: "1",
+    months: ["02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"],
+    validTeams: null
+  }
+};
+const DEFAULT_YEAR = "2026";
 
-// 2026시즌 K리그2는 2월 개막, 11월 종료 — 시즌 전체를 매번 훑어서 지금까지 치른
-// 경기와 남은 경기를 다시 계산한다.
-const SEASON_MONTHS = ["02", "03", "04", "05", "06", "07", "08", "09", "10", "11"];
-
-async function fetchMonth(month, debugLog) {
+async function fetchMonth(leagueId, year, month, debugLog) {
   const res = await fetch("https://www.kleague.com/getScheduleList.do", {
     method: "POST",
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Referer": "https://www.kleague.com/schedule.do?leagueId=2",
+      "Referer": "https://www.kleague.com/schedule.do?leagueId=" + leagueId,
       "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
       "Accept-Language": "ko-KR,ko;q=0.9"
     },
-    body: JSON.stringify({ leagueId: "2", teamId: null, ticketStatus: null, year: "2026", month: month, ticketYn: null })
+    body: JSON.stringify({ leagueId: leagueId, teamId: null, ticketStatus: null, year: year, month: month, ticketYn: null })
   });
   const bodyText = await res.text();
   var json;
@@ -59,7 +73,8 @@ function hasKickedOff(g, now) {
   return !isNaN(t) && now >= t;
 }
 
-function buildStandingsAndFixtures(games, now) {
+function buildStandingsAndFixtures(games, now, validTeams) {
+  function isValid(name) { return validTeams ? validTeams.has(name) : !!name; }
   const stats = new Map();
   function team(name) {
     if (!stats.has(name)) stats.set(name, { name: name, short: name, gp: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, recentRaw: [] });
@@ -67,7 +82,16 @@ function buildStandingsAndFixtures(games, now) {
   }
 
   var maxRound = 0;
+  var totalRounds = 0;
   var live = [];
+
+  // 개막 전(아무 경기도 치르지 않은 상태)에도 순위표·시뮬레이션에 팀이 나오도록
+  // 일정에 있는 모든 팀을 0경기로 먼저 등록하고, 전체 라운드 수도 일정에서 구한다.
+  games.forEach(function (g) {
+    if (!isValid(g.homeTeamName) || !isValid(g.awayTeamName)) return;
+    team(g.homeTeamName); team(g.awayTeamName);
+    totalRounds = Math.max(totalRounds, g.roundId);
+  });
 
   // 순위표에 반영할 경기: 종료된 경기 + 킥오프가 지났지만 아직 진행 중인 경기(잠정 스코어)
   var counted = games.filter(function (g) {
@@ -80,7 +104,7 @@ function buildStandingsAndFixtures(games, now) {
 
   counted.forEach(function (g) {
     var hName = g.homeTeamName, aName = g.awayTeamName;
-    if (!VALID_TEAMS.has(hName) || !VALID_TEAMS.has(aName) || g.homeGoal == null || g.awayGoal == null) return;
+    if (!isValid(hName) || !isValid(aName) || g.homeGoal == null || g.awayGoal == null) return;
     if (isFinished(g)) maxRound = Math.max(maxRound, g.roundId);
     var H = team(hName), A = team(aName);
     var hg = g.homeGoal, ag = g.awayGoal;
@@ -98,7 +122,7 @@ function buildStandingsAndFixtures(games, now) {
   // 반영한다 — 진행 중인 경기의 잠정 결과는 폼 배지에 넣지 않는다.
   var finished = games
     .filter(function (g) {
-      return isFinished(g) && VALID_TEAMS.has(g.homeTeamName) && VALID_TEAMS.has(g.awayTeamName) &&
+      return isFinished(g) && isValid(g.homeTeamName) && isValid(g.awayTeamName) &&
         g.homeGoal != null && g.awayGoal != null;
     })
     .sort(function (a, b) {
@@ -118,7 +142,7 @@ function buildStandingsAndFixtures(games, now) {
   });
 
   var fixtures = remaining
-    .filter(function (g) { return VALID_TEAMS.has(g.homeTeamName) && VALID_TEAMS.has(g.awayTeamName); })
+    .filter(function (g) { return isValid(g.homeTeamName) && isValid(g.awayTeamName); })
     .sort(function (a, b) {
       return a.roundId - b.roundId || a.gameDate.localeCompare(b.gameDate);
     })
@@ -127,20 +151,26 @@ function buildStandingsAndFixtures(games, now) {
       return [g.roundId, mmdd, g.homeTeamName, g.awayTeamName, g.gameTime || ""];
     });
 
-  return { teams: Array.from(stats.values()), fixtures: fixtures, asOfRound: maxRound, live: live };
+  return { teams: Array.from(stats.values()), fixtures: fixtures, asOfRound: maxRound, totalRounds: totalRounds, live: live };
 }
 
 module.exports = async function handler(req, res) {
   var debug = req.query && req.query.debug;
   var debugLog = debug ? [] : null;
+  var year = String((req.query && req.query.year) || DEFAULT_YEAR);
+  var season = SEASONS[year];
+  if (!season) {
+    res.status(400).json({ error: "지원하지 않는 연도입니다: " + year });
+    return;
+  }
   try {
-    var monthLists = await Promise.all(SEASON_MONTHS.map(function (m) { return fetchMonth(m, debugLog); }));
+    var monthLists = await Promise.all(season.months.map(function (m) { return fetchMonth(season.leagueId, year, m, debugLog); }));
     var byId = new Map();
     monthLists.flat().forEach(function (g) { byId.set(g.gameId, g); });
     var games = Array.from(byId.values());
 
     var now = Date.now();
-    var result = buildStandingsAndFixtures(games, now);
+    var result = buildStandingsAndFixtures(games, now, season.validTeams);
 
     if (debug) {
       var finishedSample = games.filter(isFinished)[0];
@@ -180,9 +210,11 @@ module.exports = async function handler(req, res) {
     res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
     res.setHeader("CDN-Cache-Control", "public, s-maxage=" + sMaxAge + ", stale-while-revalidate=" + swr);
     res.status(200).json(Object.assign({
+      year: Number(year),
       teams: result.teams,
       fixtures: result.fixtures,
       asOfRound: result.asOfRound,
+      totalRounds: result.totalRounds,
       live: result.live,
       fetchedAt: new Date().toISOString()
     }, debug ? { debug: debugLog } : {}));
