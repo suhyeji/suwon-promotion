@@ -214,6 +214,7 @@
   .hero .ring-label { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
   .hero .title { font-size: 15px; font-weight: 700; color: var(--ink-2); margin: 2px 0 0; }
   .hero .sub { font-size: 12px; color: var(--ink-3); margin: 4px 0 0; }
+  .hero .sub:empty { display: none; }
 
   /* stat row */
   .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -426,7 +427,7 @@
       <p class="sub" id="simNote">최신 데이터를 불러오는 중…</p>
     </section>
 
-    <section class="stat-row">
+    <section class="stat-row" id="statRow" style="display:none">
       <div class="card stat-tile"><div class="v" id="p1">-%</div><div class="l" id="p1Label">1위 확률</div></div>
       <div class="card stat-tile"><div class="v" id="p2">-%</div><div class="l" id="p2Label">2위 확률</div></div>
       <div class="card stat-tile"><div class="v" id="pPo">-%</div><div class="l" id="pPoLabel">승격PO행 (3~6위)</div></div>
@@ -1002,12 +1003,10 @@
       document.getElementById("ringPct").innerHTML = goalPct.replace(">", "&gt;") + "<sup>%</sup>";
       document.getElementById("ringLabel").textContent = cfg.ringLabel;
       document.getElementById("heroTitle").textContent = cfg.heroTitle;
-      document.getElementById("simNote").textContent = "K리그 공식 잔여 대진 " + fixtures.length + "경기 전부 반영" +
-        (splitPending ? " + 파이널 라운드 " + (split.size - 1) + "경기(대진 발표 전, 가상 대진)" : "") +
-        " · 시뮬레이션 " + TRIALS.toLocaleString("ko-KR") + "회";
-      if (me.magicGoal > 0 && pct(me.pGoal) === 100) {
-        document.getElementById("simNote").textContent += " · " + goalCount[suwonIdx].toLocaleString("ko-KR") + "회 " + cfg.goalWord + ", 아직 확정 아님 (매직넘버 " + me.magicGoal + "점)";
-      }
+      // 반올림해서 100%로 보여도 아직 수학적으로 확정되지 않았을 때만 설명을 붙인다.
+      document.getElementById("simNote").textContent = (me.magicGoal > 0 && pct(me.pGoal) === 100)
+        ? goalCount[suwonIdx].toLocaleString("ko-KR") + "/" + TRIALS.toLocaleString("ko-KR") + "회 " + cfg.goalWord + ", 아직 확정 아님 (매직넘버 " + me.magicGoal + "점)"
+        : "";
     } else {
       var frac = me.maxAdd > 0 ? Math.max(0, Math.min(1, 1 - me.magicGoal / me.maxAdd)) : 1;
       var offset2 = circumference * (1 - frac);
@@ -1025,20 +1024,11 @@
     }
   }
 
+  // 시뮬레이션 탭에서는 순위별 확률을 아래 분포 카드가 이미 보여주므로 숨기고,
+  // 매직넘버 탭에서만 보조 수치를 보여준다.
   function renderStats(mode) {
-    if (mode === "sim") {
-      document.getElementById("p1").textContent = fmtSimPct(me.p1, fixtures.length === 0) + "%";
-      document.getElementById("p1Label").textContent = "1위 확률";
-      document.getElementById("p2").textContent = fmtSimPct(me.p2, fixtures.length === 0) + "%";
-      document.getElementById("p2Label").textContent = "2위 확률";
-      if (cfg.poZone) {
-        document.getElementById("pPo").textContent = fmtSimPct(me.pPo, fixtures.length === 0) + "%";
-        document.getElementById("pPoLabel").textContent = "승격PO행 (3~6위)";
-      } else {
-        document.getElementById("pPo").textContent = fmtSimPct(Math.max(0, 1 - me.p1 - me.p2), fixtures.length === 0) + "%";
-        document.getElementById("pPoLabel").textContent = "3위 이하";
-      }
-    } else {
+    document.getElementById("statRow").style.display = mode === "sim" ? "none" : "";
+    if (mode !== "sim") {
       document.getElementById("p1").textContent = (me.magicGoal <= 0 ? "0" : me.magicGoal) + "점";
       document.getElementById("p1Label").textContent = cfg.goalWord + " 확정까지 필요 승점";
       document.getElementById("p2").textContent = me.minWinsGoal + "승";
