@@ -28,6 +28,7 @@ const SEASONS = {
   }
 };
 const DEFAULT_YEAR = "2026";
+const EMBLEM_URL = "https://www.kleague.com/assets/images/emblem/emblem_";
 
 async function fetchMonth(leagueId, year, month, debugLog) {
   const res = await fetch("https://www.kleague.com/getScheduleList.do", {
@@ -89,7 +90,8 @@ function buildStandingsAndFixtures(games, now, validTeams) {
   // 일정에 있는 모든 팀을 0경기로 먼저 등록하고, 전체 라운드 수도 일정에서 구한다.
   games.forEach(function (g) {
     if (!isValid(g.homeTeamName) || !isValid(g.awayTeamName)) return;
-    team(g.homeTeamName); team(g.awayTeamName);
+    team(g.homeTeamName).emblem = g.homeTeam ? EMBLEM_URL + g.homeTeam + ".png" : null;
+    team(g.awayTeamName).emblem = g.awayTeam ? EMBLEM_URL + g.awayTeam + ".png" : null;
     totalRounds = Math.max(totalRounds, g.roundId);
   });
 
@@ -225,3 +227,8 @@ module.exports = async function handler(req, res) {
     ));
   }
 };
+
+// 선수 기록(api/players.js)도 같은 시즌 설정(연도 → 리그)을 쓴다.
+module.exports.SEASONS = SEASONS;
+module.exports.DEFAULT_YEAR = DEFAULT_YEAR;
+module.exports.EMBLEM_URL = EMBLEM_URL;
