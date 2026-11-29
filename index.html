@@ -1071,21 +1071,21 @@
     if (mode === "sim") {
       document.getElementById("distTitle").textContent = "최종 순위 확률 분포";
       var segs = cfg.goalSlots === 1 ? [
-        { label: "1위", v: me.p1, color: "var(--good)", opacity: 1 },
-        { label: "2위", v: me.p2, color: "var(--warn)", opacity: 1 },
-        { label: "3위", v: me.p3, color: "var(--warn)", opacity: 0.8 },
-        { label: "4위", v: me.p4, color: "var(--warn)", opacity: 0.64 },
-        { label: "5위", v: me.p5, color: "var(--warn)", opacity: 0.5 },
-        { label: "6위", v: me.p6, color: "var(--warn)", opacity: 0.38 },
-        { label: "7위 이하", v: me.pRest, color: "var(--ink-3)", opacity: 1 }
+        { label: "1위", v: me.p1, lo: 1, hi: 1, color: "var(--good)", opacity: 1 },
+        { label: "2위", v: me.p2, lo: 2, hi: 2, color: "var(--warn)", opacity: 1 },
+        { label: "3위", v: me.p3, lo: 3, hi: 3, color: "var(--warn)", opacity: 0.8 },
+        { label: "4위", v: me.p4, lo: 4, hi: 4, color: "var(--warn)", opacity: 0.64 },
+        { label: "5위", v: me.p5, lo: 5, hi: 5, color: "var(--warn)", opacity: 0.5 },
+        { label: "6위", v: me.p6, lo: 6, hi: 6, color: "var(--warn)", opacity: 0.38 },
+        { label: "7위 이하", v: me.pRest, lo: 7, hi: N, color: "var(--ink-3)", opacity: 1 }
       ] : [
-        { label: "1위", v: me.p1, color: "var(--good)", opacity: 1 },
-        { label: "2위", v: me.p2, color: "var(--good)", opacity: 0.72 },
-        { label: "3위", v: me.p3, color: "var(--warn)", opacity: 1 },
-        { label: "4위", v: me.p4, color: "var(--warn)", opacity: 0.8 },
-        { label: "5위", v: me.p5, color: "var(--warn)", opacity: 0.6 },
-        { label: "6위", v: me.p6, color: "var(--warn)", opacity: 0.42 },
-        { label: "7위 이하", v: me.pRest, color: "var(--ink-3)", opacity: 1 }
+        { label: "1위", v: me.p1, lo: 1, hi: 1, color: "var(--good)", opacity: 1 },
+        { label: "2위", v: me.p2, lo: 2, hi: 2, color: "var(--good)", opacity: 0.72 },
+        { label: "3위", v: me.p3, lo: 3, hi: 3, color: "var(--warn)", opacity: 1 },
+        { label: "4위", v: me.p4, lo: 4, hi: 4, color: "var(--warn)", opacity: 0.8 },
+        { label: "5위", v: me.p5, lo: 5, hi: 5, color: "var(--warn)", opacity: 0.6 },
+        { label: "6위", v: me.p6, lo: 6, hi: 6, color: "var(--warn)", opacity: 0.42 },
+        { label: "7위 이하", v: me.pRest, lo: 7, hi: N, color: "var(--ink-3)", opacity: 1 }
       ];
       segs.forEach(function (seg) {
         var span = document.createElement("span");
@@ -1094,6 +1094,15 @@
         span.style.opacity = seg.opacity;
         distBar.appendChild(span);
       });
+      // 최종 순위가 [lo, hi] 안으로 수학적으로 확정됐는지: lo-1팀 이상이 이미 수원의
+      // 최대 가능 승점보다 많고(위로 못 감), hi위 이내 매직넘버가 0 이하(아래로 안 밀림)이면 확정.
+      var teamsAlwaysAbove = teams.filter(function (o) { return o !== me && o.pts > me.maxFinal; }).length;
+      function placeConfirmed(lo, hi) {
+        if (fixtures.length === 0) return true;
+        var cannotFall = hi >= N || magicNumber(me, hi).need <= 0;
+        var cannotRise = teamsAlwaysAbove >= lo - 1;
+        return cannotFall && cannotRise;
+      }
       segs.forEach(function (seg) {
         var item = document.createElement("div");
         item.className = "item";
@@ -1102,7 +1111,7 @@
         dot.style.background = seg.color;
         dot.style.opacity = seg.opacity;
         var text = document.createElement("span");
-        text.textContent = seg.label + " " + fmtSimPct(seg.v, fixtures.length === 0) + "%";
+        text.textContent = seg.label + " " + fmtSimPct(seg.v, placeConfirmed(seg.lo, seg.hi)) + "%";
         item.appendChild(dot);
         item.appendChild(text);
         distLegend.appendChild(item);
