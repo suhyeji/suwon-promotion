@@ -572,7 +572,7 @@
         <select id="cardTeam" aria-label="팀 선택"></select>
       </div>
       <div id="cardBody"></div>
-      <p class="disc-rule">경고 누적 5·8·10·12…회째(이후 2회마다) 다음 1경기, 경고 2회 퇴장 다음 1경기(이 경고는 누적 제외), 직접 퇴장 다음 2경기 출장정지 · 대회요강 기준 계산이며 상벌위원회 추가 징계는 반영되지 않아요.</p>
+      <p class="disc-rule">경고 누적 5·8·10·12…회째(이후 2회마다) 다음 1경기, 경고 2회 퇴장 다음 1경기(이 경고는 누적 제외), 직접 퇴장 다음 2경기 출장정지 · 대회요강 기준 계산이며 상벌위원회 추가 징계는 반영되지 않아요. 진행 중인 경기의 경고·퇴장은 경기가 공식 종료된 뒤 반영되고, 기록은 최대 30분 간격으로 갱신돼요.</p>
       </div>
     </section>
 
@@ -824,7 +824,8 @@
     cardTeamSel.innerHTML = '<option value="' + ALL_TEAMS + '">전체 팀 · 출장정지 예정 선수</option>' +
       teamsInData.map(function (t) { return '<option value="' + escapeHtml(t) + '">' + escapeHtml(t) + "</option>"; }).join("");
     cardTeamSel.value = cardTeam;
-    document.getElementById("cardNote").textContent = data.gamesScanned + "경기 기록 기준";
+    document.getElementById("cardNote").textContent = data.asOfRound + "라운드까지 반영 · 확인 " +
+      new Date(data.fetchedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
     var list = data.players.map(function (p) { return { p: p, st: disciplineStatus(p) }; });
     list = cardTeam === ALL_TEAMS

@@ -150,7 +150,9 @@ module.exports = async function handler(req, res) {
 
     res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
     res.setHeader("CDN-Cache-Control", "public, s-maxage=1800, stale-while-revalidate=3600");
-    res.status(200).json({ year: Number(year), players: result, gamesScanned: finished.length, fetchedAt: new Date().toISOString() });
+    // 진행 중인 경기의 카드는 공식 종료 후에 반영된다 — 화면에 "몇 라운드까지 반영"으로 알린다
+    var asOfRound = finished.reduce(function (m, g) { return Math.max(m, g.roundId); }, 0);
+    res.status(200).json({ year: Number(year), players: result, gamesScanned: finished.length, asOfRound: asOfRound, fetchedAt: new Date().toISOString() });
   } catch (err) {
     res.status(502).json({ error: String(err && err.message || err) });
   }
