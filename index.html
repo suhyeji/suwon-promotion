@@ -322,6 +322,35 @@
   /* 팀 순위 / 선수 순위 탭 */
   .rank-tabs { margin: 12px 16px 2px; }
 
+  /* 경고·퇴장 */
+  .disc-filter { padding: 0 16px 8px; }
+  .disc-filter select {
+    width: 100%; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--surface-2); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 600;
+  }
+  .disc-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 16px; border-top: 1px solid var(--line);
+  }
+  .disc-row.ban { background: color-mix(in srgb, var(--bad) 9%, var(--surface)); }
+  .disc-who { flex: 1; min-width: 0; }
+  .disc-name { font-size: 13px; font-weight: 700; }
+  .disc-name .no { color: var(--ink-3); font-weight: 600; margin-right: 4px; font-variant-numeric: tabular-nums; }
+  .disc-name .team { color: var(--ink-3); font-weight: 500; font-size: 11.5px; margin-left: 4px; }
+  .disc-status { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; line-height: 1.45; }
+  .disc-row.ban .disc-status { color: var(--bad); font-weight: 700; }
+  .disc-row.edge .disc-status { color: var(--warn); font-weight: 700; }
+  .disc-cards { display: flex; gap: 5px; flex: none; }
+  .disc-card {
+    width: 22px; height: 28px; border-radius: 4px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums;
+  }
+  .disc-card.y { background: #f5c518; color: #3a2c00; }
+  .disc-card.r { background: #d93a30; color: #fff; }
+  .disc-card.zero { opacity: 0.25; }
+  .disc-rule { font-size: 11px; color: var(--ink-3); line-height: 1.55; margin: 0; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
+
   /* player records */
   .player-table { min-width: 600px; }
   .player-table thead th, .player-table tbody td { text-align: center; padding: 8px 6px; }
@@ -500,6 +529,7 @@
       <div class="mode-toggle rank-tabs" role="tablist" aria-label="순위 종류 선택">
         <button type="button" class="mode-btn active" data-tab="team" role="tab" aria-selected="true">팀 순위</button>
         <button type="button" class="mode-btn" data-tab="player" role="tab" aria-selected="false">선수 순위</button>
+        <button type="button" class="mode-btn" data-tab="card" role="tab" aria-selected="false">경고·퇴장</button>
       </div>
       <div id="teamPanel">
       <div class="table-head-row">
@@ -531,6 +561,18 @@
       </div>
       <p class="player-empty" id="playersEmpty" hidden></p>
       <button type="button" class="more-btn" id="playersMore" hidden></button>
+      </div>
+
+      <div id="cardPanel" hidden>
+      <div class="table-head-row">
+        <h2>경고·퇴장 현황</h2>
+        <span id="cardNote">-</span>
+      </div>
+      <div class="disc-filter">
+        <select id="cardTeam" aria-label="팀 선택"></select>
+      </div>
+      <div id="cardBody"></div>
+      <p class="disc-rule">경고 누적 5·8·10·12…회째(이후 2회마다) 다음 1경기, 경고 2회 퇴장 다음 1경기(이 경고는 누적 제외), 직접 퇴장 다음 2경기 출장정지 · 대회요강 기준 계산이며 상벌위원회 추가 징계는 반영되지 않아요.</p>
       </div>
     </section>
 
@@ -748,6 +790,98 @@
     playerType = btn.dataset.type;
     loadPlayers(false);
   });
+  // ---- 경고·퇴장 현황 ----
+  // 시즌 전체 경기 타임라인을 훑는 무거운 요청이라 탭을 처음 열 때만 불러온다.
+  var rankTab = "team";
+  var ALL_TEAMS = "__all__";
+  var cardTeam = TARGET;
+  var disciplineSeq = 0;
+  var disciplineCache = {};
+  var cardTeamSel = document.getElementById("cardTeam");
+  var cardBody = document.getElementById("cardBody");
+  var DISC_WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+
+  function fmtFixture(f) {
+    var dt = new Date(f.date + "T00:00:00+09:00");
+    var md = (dt.getMonth() + 1) + "/" + dt.getDate() + "(" + DISC_WEEKDAY[dt.getDay()] + ")";
+    return f.round + "R " + md + " " + f.opponent + "전(" + (f.home ? "홈" : "원정") + ")";
+  }
+
+  function disciplineStatus(p) {
+    if (p.suspendedFor.length || p.suspendedUnscheduled) {
+      var parts = p.suspendedFor.map(fmtFixture);
+      if (p.suspendedUnscheduled) parts.push("다음 공식 경기" + (p.suspendedUnscheduled > 1 ? " " + p.suspendedUnscheduled + "경기" : ""));
+      return { cls: "ban", text: "출장정지 · " + parts.join(", ") };
+    }
+    var left = p.nextThreshold - p.yellow;
+    if (left === 1) return { cls: "edge", text: "경고 1장 더 받으면 다음 경기 출장정지 (누적 " + p.nextThreshold + "회째)" };
+    return { cls: "", text: "출장정지까지 경고 " + left + "장" };
+  }
+
+  function renderDiscipline(data) {
+    var teamsInData = Array.from(new Set(data.players.map(function (p) { return p.team; }))).sort(function (a, b) { return a.localeCompare(b, "ko"); });
+    if (cardTeam !== ALL_TEAMS && teamsInData.indexOf(cardTeam) === -1 && teamsInData.length) cardTeam = teamsInData.indexOf(TARGET) !== -1 ? TARGET : ALL_TEAMS;
+    cardTeamSel.innerHTML = '<option value="' + ALL_TEAMS + '">전체 팀 · 출장정지 예정 선수</option>' +
+      teamsInData.map(function (t) { return '<option value="' + escapeHtml(t) + '">' + escapeHtml(t) + "</option>"; }).join("");
+    cardTeamSel.value = cardTeam;
+    document.getElementById("cardNote").textContent = data.gamesScanned + "경기 기록 기준";
+
+    var list = data.players.map(function (p) { return { p: p, st: disciplineStatus(p) }; });
+    list = cardTeam === ALL_TEAMS
+      ? list.filter(function (x) { return x.st.cls === "ban"; })
+      : list.filter(function (x) { return x.p.team === cardTeam; });
+    var weight = { ban: 0, edge: 1, "": 2 };
+    list.sort(function (a, b) {
+      return weight[a.st.cls] - weight[b.st.cls] || b.p.yellow - a.p.yellow || b.p.red - a.p.red || a.p.name.localeCompare(b.p.name, "ko");
+    });
+    if (!list.length) {
+      cardBody.innerHTML = '<p class="player-empty">' + (data.players.length
+        ? (cardTeam === ALL_TEAMS ? "출장정지 예정인 선수가 없어요." : "경고·퇴장 기록이 없어요.")
+        : "아직 경고·퇴장 기록이 없어요. 시즌이 시작되면 K리그 공식 경기 기록으로 계산합니다.") + "</p>";
+      return;
+    }
+    cardBody.innerHTML = list.map(function (x) {
+      var p = x.p;
+      return '<div class="disc-row ' + x.st.cls + '">' +
+        '<div class="disc-who">' +
+          '<div class="disc-name">' + (p.backNo ? '<span class="no">' + p.backNo + "</span>" : "") + escapeHtml(p.name) +
+            (cardTeam === ALL_TEAMS ? '<span class="team">' + escapeHtml(p.team) + "</span>" : "") + "</div>" +
+          '<div class="disc-status">' + escapeHtml(x.st.text) + "</div>" +
+        "</div>" +
+        '<div class="disc-cards">' +
+          '<span class="disc-card y' + (p.yellow ? "" : " zero") + '" title="누적 경고">' + p.yellow + "</span>" +
+          '<span class="disc-card r' + (p.red ? "" : " zero") + '" title="퇴장">' + p.red + "</span>" +
+        "</div>" +
+      "</div>";
+    }).join("");
+  }
+
+  async function loadDiscipline(force) {
+    var seq = ++disciplineSeq;
+    var year = currentYear;
+    if (!force && disciplineCache[year]) { renderDiscipline(disciplineCache[year]); return; }
+    document.getElementById("cardNote").textContent = "불러오는 중…";
+    if (!disciplineCache[year]) cardBody.innerHTML = '<p class="player-empty">경기 기록을 모으는 중이에요…</p>';
+    try {
+      var res = await fetch("/api/discipline?year=" + year);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      var data = await res.json();
+      if (data.error) throw new Error(data.error);
+      if (seq !== disciplineSeq) return;
+      disciplineCache[year] = data;
+      renderDiscipline(data);
+    } catch (err) {
+      if (seq !== disciplineSeq) return;
+      document.getElementById("cardNote").textContent = "-";
+      cardBody.innerHTML = '<p class="player-empty">경고·퇴장 기록을 불러오지 못했어요 (' + escapeHtml((err && err.message) || "네트워크 오류") + ")</p>";
+    }
+  }
+
+  cardTeamSel.onchange = function () {
+    cardTeam = cardTeamSel.value;
+    if (disciplineCache[currentYear]) renderDiscipline(disciplineCache[currentYear]);
+  };
+
   var rankTabs = Array.prototype.slice.call(document.querySelectorAll(".rank-tabs .mode-btn"));
   rankTabs.forEach(function (b) {
     b.onclick = function () {
@@ -758,6 +892,9 @@
       });
       document.getElementById("teamPanel").hidden = b.dataset.tab !== "team";
       document.getElementById("playerPanel").hidden = b.dataset.tab !== "player";
+      document.getElementById("cardPanel").hidden = b.dataset.tab !== "card";
+      rankTab = b.dataset.tab;
+      if (rankTab === "card") loadDiscipline(false);
     };
   });
 
@@ -770,6 +907,7 @@
   async function loadAndRender(isRefresh) {
     var seq = ++loadSeq;
     loadPlayers(isRefresh);
+    if (rankTab === "card") loadDiscipline(isRefresh);
     var year = currentYear;
     var cfg = SEASONS[year];
     refreshBtn.disabled = true;

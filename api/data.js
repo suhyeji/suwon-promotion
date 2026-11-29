@@ -232,3 +232,5 @@ module.exports = async function handler(req, res) {
 module.exports.SEASONS = SEASONS;
 module.exports.DEFAULT_YEAR = DEFAULT_YEAR;
 module.exports.EMBLEM_URL = EMBLEM_URL;
+module.exports.fetchMonth = fetchMonth;
+module.exports.isFinished = isFinished;
